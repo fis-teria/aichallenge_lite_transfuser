@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="映像由来の時空間占有による教師生成、候補評価と低速実機評価、現行TimePathとの契約差を整理します。"
+    />
+    <meta name="theme-color" content="#132c32" />
+    <title>NavDATA：映像から到着時刻を含む教師軌跡を作る — AIC TransFuser Lite</title>
+    <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/style.css" />
+    <script src="../assets/site.js" defer></script>
+  </head>
+  <body data-page="article">
+    <a class="skip" href="#main">本文へ移動</a>
+    <header class="topbar">
+      <button
+        class="menu-toggle"
+        type="button"
+        aria-label="サイドメニューを開く"
+        aria-controls="project-menu"
+        aria-expanded="false"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            d="M4 6h16M4 12h16M4 18h16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+      <a class="brand" href="../index.html"
+        ><img src="../assets/mark.svg" alt="" width="32" height="32" /><span
+          >AIC <strong>TransFuser Lite</strong></span
+        ></a
+      >
+      <div class="toplinks">
+        <span class="edition">RESEARCH NOTES / 2026</span
+        ><a href="https://github.com/fis-teria/aichallenge_lite_transfuser"
+          >GitHub <span aria-hidden="true">↗</span></a
+        >
+      </div>
+    </header>
+    <div class="menu-backdrop" hidden></div>
+    <div class="shell">
+      <aside class="sidebar" id="project-menu" aria-labelledby="menu-heading">
+        <div class="sidebar-heading">
+          <p class="eyebrow" id="menu-heading">PROJECT EXPLORER</p>
+          <button
+            class="menu-close"
+            type="button"
+            aria-label="サイドメニューを閉じる"
+          >
+            ×
+          </button>
+        </div>
+        <nav aria-label="サイト内ナビゲーション"><a href="../index.html"><span>01</span>プロジェクト概要</a><a href="../articles/system-architecture.html"><span>02</span>システムの仕組み</a><a href="../results.html"><span>03</span>検証結果</a><a href="../articles/technology-stack.html"><span>04</span>技術スタック</a><a href="../papers.html" aria-current="page"><span>05</span>参考論文</a><a href="../articles/roadmap.html"><span>06</span>今後の課題</a><a href="../updates.html"><span>07</span>記事一覧・更新履歴</a></nav>
+        <div class="sidebar-note">
+          <span class="dot"></span> 開発・検証中
+          <p>最終目標は、安定した完走、<br />障害物回避、回避不能時停止。</p>
+          <a href="../index.html#sources">資料と更新方針 ↘</a>
+        </div>
+      </aside>
+      <main id="main"><article class="article-page"><header class="article-heading">
+<div class="breadcrumbs"><a href="../index.html">ホーム</a><span>/</span><a href="../papers.html">論文ノート</a></div>
+<span class="section-number">論文ノート</span><h1>NavDATA：映像から到着時刻を含む教師軌跡を作る</h1>
+<p class="article-lead">映像由来の時空間占有による教師生成、候補評価と低速実機評価、現行TimePathとの契約差を整理します。</p><div class="article-meta">
+<span>公開 <time datetime="2026-12-23">2026-12-23</time></span>
+<span>更新 <time datetime="2026-12-23">2026-12-23</time></span>
+<span class="tag">原著v1限定確認・未導入</span></div></header><div class="article-body"><div class="paper-top"><span class="tag">論文詳解・視覚ナビゲーション／教師生成</span><span class="paper-year">2026</span></div>
+<h2>NavDATA：操作ログのない映像から到着時刻を含む教師軌跡を作る</h2>
+<p class="authors">Jiayi Zeng, Hao Su, Bingran Chen, Yuehao Huang, Kai Tang, Zonghui Hua, Xiaoman Wang, Yong Liu, Jiajun Lv / Zhejiang University</p>
+<p class="paper-summary">歩行者が横切る場合、現在空いている場所が到着時にも空いているとは限りません。NavDATAは過去の単眼映像から周囲の形状と物体の動きを推定し、撮影者が実際に通った経路以外の時刻付き教師軌跡を生成します。低速移動ロボットの研究であり、自動車への適用・安全保証ではありません。</p>
+<p>確認日：2026-12-23。対象は<a href="https://arxiv.org/html/2612.24029v1">原著 arXiv:2612.24029v1（2026-12-15、§III–VI）</a>。<a href="https://navdata.pages.dev/">著者プロジェクト</a>のURLは原著記載。公開コード・データ・利用許諾、独立再現は未確認です。</p>
+<h3>1. 映像を操作教師に変える</h3>
+<figure class="tech-figure"><figcaption>図1　教師生成と推論の分離（本記事の概念図）</figcaption><ol class="tech-flow four">
+<li><strong>映像履歴</strong><p>複数フレームの形状・姿勢・運動の推定と尺度補正</p></li>
+<li><strong>時空間地図</strong><p>静的な形状と未来時刻ごとの占有の推定</p></li>
+<li><strong>オフラインの教師生成</strong><p>目標・初期速度の異なる時刻付き軌跡</p></li>
+<li><strong>模倣学習と推論</strong><p>過去RGB、相対目標、現在速度から未来の姿勢と速度を予測</p></li>
+</ol></figure>
+<p>原著§IVではDA3・Track4World・Depth Pro・SegFormerを利用して幾何、尺度、運動、静動分類を推定します。短時間の等速モデル <code>c(τ) = c₀ + vτ</code> で物体中心を外挿し、不確実性に応じて占有領域を広げます。候補位置と機体外形の重なりを各到着時刻で評価することが、固定占有での評価との差です。未来の画像を配備時入力として用いるわけではありません。Dynamic-MPPIは教師生成側の処理で、配備された学習方策はこの地図や計画器を必要としません。</p>
+<h3>2. 発表結果の三つの評価境界</h3>
+<div class="table-wrap" role="region" aria-label="原著評価の比較" tabindex="0"><table class="tech-table"><caption>表1　原著§Vの条件別結果。異なる評価を混同しない。</caption><thead><tr><th scope="col">評価</th><th scope="col">条件と結果</th></tr></thead><tbody>
+<tr><td>教師の規模／軌跡品質</td><td>31.41時間のRGB映像、137.6万軌跡。1観測に4目標×6初速条件、5秒・0.1秒間隔の51状態。元映像ごとに分割。同一観測由来の軌跡は独立な場面ではありません。5場面、各手法50 simulation episodeで全5秒候補を真値評価し、幾何学的安全条件の通過割合52.41%→95.49%（候補数2793対2446、episode等重み）。実機の無衝突率ではありません。実映像678本の比較は共通の推定地図による判定で、独立真値ではありません。</td></tr>
+<tr><td>閉ループ計画器</td><td>Isaac Sim 5.0のNova Carter、5場面各手法10試行。Static-GTは真値を時間固定、提案法はRGB由来の予測、Oracleは真の将来運動。MPPI設定は共通でも情報源が異なります。Go2は2場面のシミュレーション。</td></tr>
+<tr><td>閉ループ学習方策</td><td>AgileX UMR、RealSense D435i、Livox MID-360、Jetson Orin NX。横切りと2人対向、各方策各15試行、計60試行。追加学習なし、時空間教師で各条件5件の成功増（33.3ポイント）。成功は衝突・手動介入なしの到達を操作者が確認。RGB方策でも追従・時刻合わせにはLiDAR慣性オドメトリを使います。距離効率は一貫して優位ではありません。</td></tr>
+</tbody></table></div>
+<h3>3. 比較・限界と現行プロジェクトの境界</h3>
+<p><a href="prism-social-navigation-2026.html">PRISM</a>は相互作用の潜在表現を方策に渡すのに対し、NavDATAは教師生成時に到着時刻を考慮します。原著は短時間の運動予測、推定地図の誤差、遮蔽、限られた歩行者場面の条件付き結果で、高速の自動車力学・交通規則・長時間の安全性を評価していません。</p>
+<p>本checkoutの<a data-source="src/aic_transfuser_lite/models/time_path_v1.py" href="https://github.com/fis-teria/aichallenge_lite_transfuser/blob/ae0dfd876f8135083fd6aa91a7736c93b412ea12/src/aic_transfuser_lite/models/time_path_v1.py">TimePath V1契約</a>は観測から0.1〜3.0秒の30点、観測時base_link座標、区間弦長速度の大きさで、NavDATAの初期状態を含む51状態・前進速度と異なります。<a data-source="src/aic_transfuser_lite/data/time_dataset_v1.py" href="https://github.com/fis-teria/aichallenge_lite_transfuser/blob/ae0dfd876f8135083fd6aa91a7736c93b412ea12/src/aic_transfuser_lite/data/time_dataset_v1.py">現行データ契約</a>は因果的なCamera/LiDAR/Ego履歴と別の全run教師を分けており、将来情報を推論入力へ混入させないことが必要です。実装や車両試験の実績ではありません。</p>
+<p>適用候補は教師データの比較。記録済み映像・時刻、目標、初速、評価用真値を固定した既存データのオフライン比較に限定して、教師の時間整合性、最小余裕と進捗、予測誤差や遮蔽による評価の変化を調べる余地があります。再学習を行う前に、データ利用許諾、姿勢・速度の定義差、走行単位での分割、教師生成の計算負荷を確認します。実装変更、学習、AWSIM・実車実験、性能評価は今回未実施です。</p>
+<p>関連：<a href="evolvingnav-2026.html">EvolvingNav</a>、<a href="mpc-mppi-overview.html">MPC / MPPI概説</a>、<a href="research-map.html">調査範囲</a>。</p>
+</div><section class="related-articles"><h2>関連記事</h2><div class="article-grid"><article class="article-card" data-category="paper">
+<div class="card-meta"><span class="tag">論文ノート</span>
+<time datetime="2026-10-28">2026-10-28</time></div>
+<h3><a href="../articles/prism-social-navigation-2026.html">PRISM：譲り方の表現と「安定した推定」の限界</a></h3>
+<p>合成された相互作用の差、正解追跡の評価条件、潜在表現の安定度と現行車両への接続を整理。</p><div class="card-bottom"><span>原著v1限定確認・著者実装未照合／未導入</span>
+<a class="article-read" href="../articles/prism-social-navigation-2026.html" aria-label="PRISM：譲り方の表現と「安定した推定」の限界を読む">記事を読む →</a></div></article><article class="article-card" data-category="paper">
+<div class="card-meta"><span class="tag">論文ノート</span>
+<time datetime="2026-10-28">2026-10-28</time></div>
+<h3><a href="../articles/evolvingnav-2026.html">EvolvingNav：古い物体位置を、いつ確かめ直すか</a></h3>
+<p>到着時の信念と可視性による更新、重複証拠の管理、探索評価と現行保持経路の境界を整理。</p><div class="card-bottom"><span>原著v4・固定版コードの静的確認／未導入</span>
+<a class="article-read" href="../articles/evolvingnav-2026.html" aria-label="EvolvingNav：古い物体位置を、いつ確かめ直すかを読む">記事を読む →</a></div></article><article class="article-card" data-category="guide">
+<div class="card-meta"><span class="tag">継続資料</span>
+<time datetime="2026-11-04">2026-11-04</time></div>
+<h3><a href="../articles/mpc-mppi-overview.html">MPC / MPPIをどう選ぶか：モデル・制約・探索・保証</a></h3>
+<p>線形・非線形・ロバスト・確率的・学習ベースMPCを分類し、2018–2026の研究と現行reference-space MPPIの境界を整理します。</p><div class="card-bottom"><span>文献俯瞰・適用候補</span>
+<a class="article-read" href="../articles/mpc-mppi-overview.html" aria-label="MPC / MPPIをどう選ぶか：モデル・制約・探索・保証を読む">記事を読む →</a></div></article><article class="article-card" data-category="guide">
+<div class="card-meta"><span class="tag">継続資料</span>
+<time datetime="2026-11-01">2026-11-01</time></div>
+<h3><a href="../articles/e2e-field-overview.html">E2E自動運転の全体像と比較の読み方</a></h3>
+<p>2018年後半から2026年までの代表研究を、学習境界・教師・時間・評価で整理する。</p><div class="card-bottom"><span>文献調査</span>
+<a class="article-read" href="../articles/e2e-field-overview.html" aria-label="E2E自動運転の全体像と比較の読み方を読む">記事を読む →</a></div></article><article class="article-card" data-category="guide">
+<div class="card-meta"><span class="tag">継続資料</span>
+<time datetime="2026-12-23">2026-12-23</time></div>
+<h3><a href="../articles/research-map.html">E2E・レーシング・MPC・ナビゲーションの調査範囲と資料台帳</a></h3>
+<p>4領域・144区分の確認範囲と未調査を整理。112資料・67研究系列を管理し、主期間と改訂追跡を区別します。</p><div class="card-bottom"><span>4領域・限定資料を調査</span>
+<a class="article-read" href="../articles/research-map.html" aria-label="E2E・レーシング・MPC・ナビゲーションの調査範囲と資料台帳を読む">記事を読む →</a></div></article></div></section></article>
+<footer><span>AIC TransFuser Lite / Research Notes</span><a href="#main">ページの先頭へ ↑</a>
+<p>Research in progress. Evidence before claims.</p></footer></main></div></body></html>
